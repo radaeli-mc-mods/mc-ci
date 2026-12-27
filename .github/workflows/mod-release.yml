@@ -8,6 +8,7 @@ on:
     secrets:
       CURSEFORGE_TOKEN: {required: true}
       CURSEFORGE_API_KEY: {required: false}
+      MODRINTH_TOKEN: {required: false}
 permissions: {contents: read}
 concurrency:
   group: mod-release-${{ github.repository }}-${{ inputs.release-version && format('refs/tags/v{0}', inputs.release-version) || github.ref }}
@@ -21,6 +22,9 @@ jobs:
       checks: '${{ steps.config.outputs.checks }}'
       name: '${{ steps.config.outputs.display-name }}'
       project: '${{ steps.config.outputs.project-id }}'
+      platforms: '${{ steps.config.outputs.platforms }}'
+      modrinth-project: '${{ steps.config.outputs.modrinth-project-id }}'
+      modrinth-environment: '${{ steps.config.outputs.modrinth-environment }}'
       version: '${{ steps.meta.outputs.version }}'
       type: '${{ steps.channel.outputs.type }}'
       changelog: '${{ steps.meta.outputs.changelog }}'
@@ -35,6 +39,18 @@ jobs:
           persist-credentials: false
       - id: config
         uses: radaeli-mc-mods/mc-ci/actions/read-config@main
+      # mc-publish skips a platform without a token and still succeeds, so fail before anything is uploaded.
+      - name: Require the Modrinth token
+        if: steps.config.outputs.modrinth-project-id != ''
+        env:
+          HAS_TOKEN: '${{ secrets.MODRINTH_TOKEN != '''' }}'
+        run: |
+          [[ $HAS_TOKEN == true ]] || { echo '::error::Modrinth is configured, but MODRINTH_TOKEN is empty. Pass it in release.yml and give this repository access to the secret.'; exit 1; }
+      - name: Require approval for Modrinth
+        if: steps.config.outputs.modrinth-project-id != ''
+        env:
+          GH_TOKEN: '${{ github.token }}'
+        run: bash .mc-ci/scripts/require-reviewers.sh modrinth
       - id: meta
         env:
           MATRIX: '${{ steps.config.outputs.matrix }}'
@@ -88,16 +104,21 @@ jobs:
           if-no-files-found: error
           retention-days: 90
   publish:
+    name: 'Publish ${{ matrix.target.id }} to ${{ matrix.platform }}'
     needs: [prepare, build]
-    environment: curseforge
+    # Each platform has its own environment and approval.
+    environment: '${{ matrix.platform }}'
     runs-on: ubuntu-latest
+    # One job per platform, so that retrying a failed upload never repeats a successful one.
     strategy:
       fail-fast: false
-      matrix: '${{ fromJSON(needs.prepare.outputs.matrix) }}'
+      matrix:
+        platform: '${{ fromJSON(needs.prepare.outputs.platforms) }}'
+        target: '${{ fromJSON(needs.prepare.outputs.matrix).include }}'
     steps:
       - uses: actions/download-artifact@v7
         with:
-          name: jars-${{ matrix.id }}
+          name: jars-${{ matrix.target.id }}
           path: jars
       - id: files
         run: |
@@ -105,10 +126,10 @@ jobs:
           { echo 'files<<MC_CI_FILES'; echo "jars/$primary"; find jars -maxdepth 1 -name '*.jar' ! -name "$primary" -print | sort; echo 'MC_CI_FILES'; } >> "$GITHUB_OUTPUT"
       - id: metadata
         env:
-          LOADERS: '${{ toJSON(matrix.loaders) }}'
-          VERSIONS: '${{ toJSON(matrix.gameVersions) }}'
-          DEPENDENCIES: '${{ toJSON(matrix.dependencies) }}'
-          JAVA: '${{ matrix.java }}'
+          LOADERS: '${{ toJSON(matrix.target.loaders) }}'
+          VERSIONS: '${{ toJSON(matrix.target.gameVersions) }}'
+          DEPENDENCIES: '${{ toJSON(matrix.target.dependencies) }}'
+          JAVA: '${{ matrix.target.java }}'
         run: |
           for key in LOADERS VERSIONS DEPENDENCIES; do
             { echo "${key,,}<<MC_CI_LIST"; jq -r '.[]' <<< "${!key}"; echo MC_CI_LIST; } >> "$GITHUB_OUTPUT"
@@ -124,17 +145,37 @@ jobs:
             echo MC_CI_LIST
           } >> "$GITHUB_OUTPUT"
       - name: Publish to CurseForge
+        if: matrix.platform == 'curseforge'
         uses: Kira-NT/mc-publish@c23376546a97f5ba7984e94445da359459b14419 # v3.3.2
         with:
           curseforge-id: '${{ needs.prepare.outputs.project }}'
           curseforge-token: '${{ secrets.CURSEFORGE_TOKEN }}'
           files: '${{ steps.files.outputs.files }}'
-          name: "${{ needs.prepare.outputs.name }} ${{ needs.prepare.outputs.version }} (${{ join(matrix.loaders, ', ') }} ${{ join(matrix.gameVersions, ', ') }})"
-          version: '${{ needs.prepare.outputs.version }}+${{ matrix.id }}'
+          name: "${{ needs.prepare.outputs.name }} ${{ needs.prepare.outputs.version }} (${{ join(matrix.target.loaders, ', ') }} ${{ join(matrix.target.gameVersions, ', ') }})"
+          version: '${{ needs.prepare.outputs.version }}+${{ matrix.target.id }}'
           version-type: '${{ needs.prepare.outputs.type }}'
           changelog: '${{ needs.prepare.outputs.changelog }}'
           loaders: '${{ steps.metadata.outputs.loaders }}'
           game-versions: '${{ steps.metadata.outputs.versions }}'
           java: '${{ steps.metadata.outputs.java }}'
+          dependencies: '${{ steps.metadata.outputs.dependencies }}'
+          retry-attempts: '${{ inputs.target && 1 || 2 }}'
+      - name: Publish to Modrinth
+        if: matrix.platform == 'modrinth'
+        uses: Kira-NT/mc-publish@c23376546a97f5ba7984e94445da359459b14419 # v3.3.2
+        with:
+          modrinth-id: '${{ needs.prepare.outputs.modrinth-project }}'
+          modrinth-token: '${{ secrets.MODRINTH_TOKEN }}'
+          # Featuring versions would also need a token that can edit existing versions.
+          modrinth-featured: false
+          modrinth-unfeature-mode: none
+          environment: '${{ needs.prepare.outputs.modrinth-environment }}'
+          files: '${{ steps.files.outputs.files }}'
+          name: "${{ needs.prepare.outputs.name }} ${{ needs.prepare.outputs.version }} (${{ join(matrix.target.loaders, ', ') }} ${{ join(matrix.target.gameVersions, ', ') }})"
+          version: '${{ needs.prepare.outputs.version }}+${{ matrix.target.id }}'
+          version-type: '${{ needs.prepare.outputs.type }}'
+          changelog: '${{ needs.prepare.outputs.changelog }}'
+          loaders: '${{ steps.metadata.outputs.loaders }}'
+          game-versions: '${{ steps.metadata.outputs.versions }}'
           dependencies: '${{ steps.metadata.outputs.dependencies }}'
           retry-attempts: '${{ inputs.target && 1 || 2 }}'

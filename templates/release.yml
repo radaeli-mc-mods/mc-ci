@@ -23,3 +23,4 @@ jobs:
     secrets:
       CURSEFORGE_TOKEN: '${{ secrets.CURSEFORGE_TOKEN }}'
       CURSEFORGE_API_KEY: '${{ secrets.CURSEFORGE_API_KEY }}'
+      MODRINTH_TOKEN: '${{ secrets.MODRINTH_TOKEN }}'

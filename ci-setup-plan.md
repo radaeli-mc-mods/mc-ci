@@ -13,7 +13,7 @@ Objetivo: um único repositório de CI versionado, que todos os mods chamam por 
 Decisões já tomadas:
 - Repos **públicos** na org, o que libera environments com required reviewers e secrets de org no plano Free.
 - Versão vem do **`gradle.properties` `mod_version`**.
-- Publicar **só no CurseForge**.
+- Publicar no **CurseForge** e, opcionalmente por mod, no **Modrinth** (adicionado em 2026-12-26; detalhes no `README.md`).
 
 Este plano define só a estrutura. Onboarding dos projetos fica fora do escopo agora.
 
@@ -33,7 +33,7 @@ Este plano define só a estrutura. Onboarding dos projetos fica fora do escopo a
 | Gradle, cache e validação do wrapper | `gradle/actions/setup-gradle` | v6 (6.4.1) |
 | artefatos | `actions/upload-artifact` / `download-artifact` | major atual |
 | token da App | `actions/create-github-app-token` | v3 (3.3.0) |
-| upload CurseForge | `Kira-NT/mc-publish` (ex-Kir-Antipov), só destino `curseforge` | v3.3.2 (out/2026), **pinado por SHA** |
+| upload CurseForge e Modrinth | `Kira-NT/mc-publish` (ex-Kir-Antipov), destinos `curseforge` e, opcional, `modrinth` | v3.3.2 (out/2026), **pinado por SHA** |
 | lint do próprio repo de CI | `rhysd/actionlint` + `zizmor` (zizmorcore/zizmor-action) | atual |
 
 O fallback para o upload, se o mc-publish parar de ser mantido, é `itsmeow/curseforge-upload`, já usado no copycat-replace. A troca fica isolada em um único step do `mod-release.yml`.
@@ -92,6 +92,7 @@ Versionamento do mc-ci:
 ```
 
 - **Mod single-loader:** um target, com `task: "build"` e `files: ["build/libs/*.jar"]`.
+- **`modrinth` (opcional):** `{ "projectId": "AABBCCDD", "environment": "client_and_server" }`. Sem o bloco, o mod publica só no CurseForge.
 - **`files`:** o primeiro arquivo é o principal. Os demais, como `-sources`, vão como arquivos adicionais. Jars `-dev`, `-dev-shadow` e `-slim` são excluídos por padrão.
 - **`releaseType: "auto"`:** versão contendo `alpha` vira alpha, contendo `beta` vira beta e, sem esses marcadores, vira release. Por exemplo, `0.6.0.beta-1` é beta. Também aceita um valor fixo.
 
@@ -145,9 +146,9 @@ Jobs:
    - Mesmo `setup-build`.
    - Roda `checks` (desligável por input `run-checks`, padrão true) e depois `<task>`.
    - Sobe `jars-<id>` com retenção de 90 dias e grava os SHA-256 no job summary.
-3. **`publish`** (matrix, `needs: build`, **`environment: curseforge`**)
+3. **`publish`** (matrix, `needs: build`, **environment com o nome da plataforma**: `curseforge` ou `modrinth`)
    - Fica pendente até a aprovação no environment.
-   - Baixa o `jars-<id>` e roda o `mc-publish` só com `curseforge-id`/`curseforge-token`.
+   - Baixa o `jars-<id>` e roda o `mc-publish` para uma plataforma. A matrix é target × plataforma, então repetir um upload que falhou não duplica o outro.
    - Entradas: `version: <ver>+<id>`, `name: "<displayName> <ver> (<Loader> <MC>)"`, `loaders`, `game-versions`, `java`, `dependencies`, `version-type`, `changelog` e `retry-attempts`.
    - O arquivo entra no CurseForge já como publicado. A única outra barreira é a moderação do próprio CurseForge.
 
@@ -175,9 +176,11 @@ jobs:
 | Item | Onde | Conteúdo |
 |---|---|---|
 | `CURSEFORGE_TOKEN` | secret de org, visível a repos selecionados | API token do CurseForge |
+| `MODRINTH_TOKEN` (opcional) | secret de org, visível a repos selecionados | personal access token do Modrinth com escopo `VERSION_CREATE`; expira |
 | GitHub App `mc-release-bot` | instalada nos repos de mods | permissão só `contents: write` |
 | `RELEASE_APP_ID` / `RELEASE_APP_PRIVATE_KEY` | variável / secret de org | credenciais da App |
 | Environment `curseforge` | em cada repo, criado por `onboard-repo.sh` | required reviewer = você; prevent self-review off; deployment policy só tags `v*` |
+| Environment `modrinth` | em cada repo, criado por `onboard-repo.sh` ou `create-environment.sh` | mesma proteção do `curseforge`, com aprovação separada |
 | Ruleset de branch (org) | default branch | PR obrigatório, status `CI / result` obrigatório, sem force-push |
 | Ruleset de tag (org) | `refs/tags/v*` | bloqueia update/delete; criação só App + admin |
 

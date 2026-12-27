@@ -1,4 +1,4 @@
-import importlib.util, json, subprocess, sys, tempfile, unittest
+import importlib.util, json, os, subprocess, sys, tempfile, unittest
 from pathlib import Path
 root=Path(__file__).resolve().parents[1]
 spec=importlib.util.spec_from_file_location('config',root/'scripts/config.py')
@@ -24,6 +24,33 @@ class PipelineTests(unittest.TestCase):
     def test_target_java_must_be_installed(self):
         self.data['targets'][0]['java']=17
         with self.assertRaises(ValueError): config.validate(self.data)
+    def outputs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/'mod-pipeline.json'; path.write_text(json.dumps(self.data),encoding='utf-8')
+            env={k:v for k,v in os.environ.items() if k!='GITHUB_OUTPUT'}
+            return json.loads(subprocess.run([sys.executable,str(root/'scripts/config.py'),str(path)],check=True,capture_output=True,text=True,env=env).stdout)
+    def test_modrinth_is_optional(self):
+        outputs=self.outputs()
+        self.assertEqual(json.loads(outputs['platforms']),['curseforge'])
+        self.assertEqual((outputs['modrinth-project-id'],outputs['modrinth-environment']),('',''))
+    def test_modrinth_enabled(self):
+        self.data['modrinth']={'projectId':'AABBCCDD','environment':'client_only_server_optional'}
+        outputs=self.outputs()
+        self.assertEqual(json.loads(outputs['platforms']),['curseforge','modrinth'])
+        self.assertEqual((outputs['modrinth-project-id'],outputs['modrinth-environment']),('AABBCCDD','client | server?'))
+    def test_invalid_modrinth_rejected(self):
+        valid={'projectId':'AABBCCDD','environment':'client_and_server'}
+        for change in ({'projectId':'my-mod-slug'},{'projectId':12345678},{'environment':'both'},{'environment':['client_only']},{'releaseType':'beta'}):
+            with self.subTest(change):
+                self.data['modrinth']={**valid,**change}
+                with self.assertRaises(ValueError): config.validate(self.data)
+        for value in (None,{},{'projectId':'AABBCCDD'}):
+            with self.subTest(value):
+                self.data['modrinth']=value
+                with self.assertRaises(ValueError): config.validate(self.data)
+    def test_schema_lists_the_supported_modrinth_environments(self):
+        schema=json.loads((root/'schemas/mod-pipeline.schema.json').read_text(encoding='utf-8'))
+        self.assertEqual(schema['properties']['modrinth']['properties']['environment']['enum'],list(config.MODRINTH_ENVIRONMENTS))
     def test_collect_primary_and_exclude_dev(self):
         with tempfile.TemporaryDirectory() as tmp:
             path=Path(tmp); (path/'mod.jar').write_bytes(b'mod'); (path/'mod-dev.jar').write_bytes(b'dev')

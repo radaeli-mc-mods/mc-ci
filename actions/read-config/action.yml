@@ -7,6 +7,9 @@ outputs:
   display-name: {description: Display name, value: '${{ steps.config.outputs.display-name }}'}
   project-id: {description: CurseForge project ID, value: '${{ steps.config.outputs.project-id }}'}
   release-type: {description: Release type, value: '${{ steps.config.outputs.release-type }}'}
+  platforms: {description: Publishing platforms as JSON, value: '${{ steps.config.outputs.platforms }}'}
+  modrinth-project-id: {description: Modrinth project ID or empty when Modrinth is not configured, value: '${{ steps.config.outputs.modrinth-project-id }}'}
+  modrinth-environment: {description: Modrinth environment as an mc-publish expression, value: '${{ steps.config.outputs.modrinth-environment }}'}
 runs:
   using: composite
   steps:

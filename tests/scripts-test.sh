@@ -64,4 +64,18 @@ if prepare_release; then exit 1; fi
 git tag -d v0.1.0 >/dev/null
 if prepare_release; then exit 1; fi
 
+mkdir "$tmp/bin"
+cat > "$tmp/bin/gh" <<'EOF'
+#!/usr/bin/env bash
+[[ $2 == repos/example/mod/environments/modrinth ]] || exit 9
+[[ $FAKE_ENVIRONMENT != missing ]] || { echo '{"message":"Not Found"}'; exit 1; }
+jq -r "$4" <<< "$FAKE_ENVIRONMENT"
+EOF
+chmod +x "$tmp/bin/gh"
+require_reviewers() { PATH="$tmp/bin:$PATH" FAKE_ENVIRONMENT=$1 bash "$root/scripts/require-reviewers.sh" modrinth; }
+require_reviewers '{"protection_rules":[{"type":"branch_policy"},{"type":"required_reviewers"}]}'
+if require_reviewers '{"protection_rules":[]}'; then exit 1; fi
+if require_reviewers '{"protection_rules":[{"type":"branch_policy"}]}'; then exit 1; fi
+if require_reviewers missing; then exit 1; fi
+
 printf 'Script tests passed\n'

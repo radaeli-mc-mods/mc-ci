@@ -60,6 +60,36 @@
         }
       }
     },
+    "modrinth": {
+      "description": "Optional. When present, releases are also published to Modrinth.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "projectId",
+        "environment"
+      ],
+      "properties": {
+        "projectId": {
+          "description": "The 8-character Modrinth project ID, not the slug.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9]{8}$"
+        },
+        "environment": {
+          "description": "Where the mod must or may be installed, using Modrinth's environment names.",
+          "enum": [
+            "client_and_server",
+            "client_only",
+            "client_only_server_optional",
+            "singleplayer_only",
+            "server_only",
+            "server_only_client_optional",
+            "dedicated_server_only",
+            "client_or_server",
+            "client_or_server_prefers_both"
+          ]
+        }
+      }
+    },
     "targets": {
       "type": "array",
       "minItems": 1,
