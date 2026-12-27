@@ -21,4 +21,47 @@ EOF
 [[ $(bash "$root/scripts/changelog-section.sh" 1.2.3 "$tmp/CHANGELOG.md") == $'## [1.2.3] - 2026-11-02\n\nFirst release.' ]]
 [[ $(bash "$root/scripts/changelog-section.sh" 1.2.2 "$tmp/CHANGELOG.md") == *'Earlier release.'* ]]
 if bash "$root/scripts/changelog-section.sh" 9.9.9 "$tmp/CHANGELOG.md"; then exit 1; fi
+
+mkdir "$tmp/release"
+cd "$tmp/release"
+git init -q -b main
+git config user.name 'Test'
+git config user.email 'test@example.com'
+git config commit.gpgsign false
+printf 'mod_version=0.1.0\n' > gradle.properties
+git add gradle.properties
+git commit -qm 'Release 0.1.0'
+git -c tag.gpgsign=false tag -am 'Release 0.1.0' v0.1.0
+git commit -qm 'Add Fabric support' --allow-empty
+export RUNNER_TEMP="$tmp" GITHUB_OUTPUT="$tmp/release-output" GITHUB_REPOSITORY='example/mod'
+export MATRIX='{"include":[{"id":"forge-1.20.1","task":":forge:build"},{"id":"neoforge-1.21.1","task":":neoforge:build"},{"id":"neoforge-26.1.2","task":":neoforge26:build"},{"id":"fabric-1.21.1","task":":fabric:build"}]}'
+export DEFAULT_BRANCH=main GITHUB_REF=refs/heads/main GITHUB_EVENT_NAME=workflow_dispatch
+export TARGET=fabric-1.21.1 RELEASE_VERSION=0.1.0
+
+prepare_release() {
+  : > "$GITHUB_OUTPUT"
+  bash "$root/scripts/prepare-release.sh"
+}
+
+prepare_release
+grep -Fx 'version=0.1.0' "$GITHUB_OUTPUT"
+grep -Fx 'matrix={"include":[{"id":"fabric-1.21.1","task":":fabric:build"}]}' "$GITHUB_OUTPUT"
+
+if TARGET=unknown prepare_release; then exit 1; fi
+if TARGET='' prepare_release; then exit 1; fi
+if RELEASE_VERSION='' prepare_release; then exit 1; fi
+if RELEASE_VERSION=0.1.1 prepare_release; then exit 1; fi
+if GITHUB_REF=refs/heads/feature prepare_release; then exit 1; fi
+if GITHUB_EVENT_NAME=push prepare_release; then exit 1; fi
+
+GITHUB_EVENT_NAME=push GITHUB_REF=refs/tags/v0.1.0 TARGET='' RELEASE_VERSION='' prepare_release
+grep -Fx "matrix=$MATRIX" "$GITHUB_OUTPUT"
+if GITHUB_REF=refs/tags/v0.1.1 TARGET='' RELEASE_VERSION='' prepare_release; then exit 1; fi
+
+git checkout --orphan unrelated -q
+git commit -qm 'Unrelated history'
+if prepare_release; then exit 1; fi
+git tag -d v0.1.0 >/dev/null
+if prepare_release; then exit 1; fi
+
 printf 'Script tests passed\n'
