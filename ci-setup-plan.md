@@ -93,7 +93,7 @@ Versionamento do mc-ci:
 
 - **Mod single-loader:** um target, com `task: "build"` e `files: ["build/libs/*.jar"]`.
 - **`files`:** o primeiro arquivo é o principal. Os demais, como `-sources`, vão como arquivos adicionais. Jars `-dev`, `-dev-shadow` e `-slim` são excluídos por padrão.
-- **`releaseType: "auto"`:** `-alpha*` vira alpha, `-beta*`/`-rc*` vira beta, o resto vira release. Também aceita um valor fixo.
+- **`releaseType: "auto"`:** versão contendo `alpha` vira alpha, contendo `beta` vira beta e, sem esses marcadores, vira release. Por exemplo, `0.6.0.beta-1` é beta. Também aceita um valor fixo.
 
 ### Composite `setup-build`
 

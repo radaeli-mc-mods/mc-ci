@@ -27,8 +27,9 @@ class PipelineTests(unittest.TestCase):
     def test_collect_primary_and_exclude_dev(self):
         with tempfile.TemporaryDirectory() as tmp:
             path=Path(tmp); (path/'mod.jar').write_bytes(b'mod'); (path/'mod-dev.jar').write_bytes(b'dev')
+            (path/'mod-sources.jar').write_bytes(b'sources'); (path/'mod-javadoc.jar').write_bytes(b'docs')
             subprocess.run([sys.executable,str(root/'scripts/collect-files.py'),json.dumps([str(path/'*.jar')]),str(path/'out')],check=True)
-            self.assertEqual([p.name for p in (path/'out').iterdir()],['mod.jar'])
+            self.assertEqual(sorted(p.name for p in (path/'out').iterdir()),['mod-javadoc.jar','mod.jar'])
     def test_collect_rejects_multiple_primary(self):
         with tempfile.TemporaryDirectory() as tmp:
             path=Path(tmp); (path/'one.jar').touch(); (path/'two.jar').touch()
