@@ -116,7 +116,7 @@ jobs:
         platform: '${{ fromJSON(needs.prepare.outputs.platforms) }}'
         target: '${{ fromJSON(needs.prepare.outputs.matrix).include }}'
     steps:
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         with:
           name: jars-${{ matrix.target.id }}
           path: jars
